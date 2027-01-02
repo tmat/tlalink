@@ -62,6 +62,8 @@ public static class CSharpRegression
             compiler.Defines == null || compiler.Defines.Any(string.IsNullOrWhiteSpace) ||
             compiler.Defines.Distinct(StringComparer.Ordinal).Count() != compiler.Defines.Count)
             throw new InputException(ErrorCode.InvalidWorkflowInput, "Regression compiler context requires .NET 10, C# 8 or 14, explicit nullable/checked/unsafe settings and exact defines (including SDK symbols).");
+        if (!compiler.IncludeFrameworkReferences)
+            throw new InputException(ErrorCode.InvalidWorkflowInput, "Regression builds use the SDK's implicit .NET framework; compiler framework_references must be implicit.");
     }
 
     public static int Run(CliOptions options)
@@ -139,6 +141,7 @@ public static class CSharpRegression
             context.GetValueOrDefault("TargetFramework") != profile.TargetFramework ||
             !CSharpLanguages.Matches(context.GetValueOrDefault("LangVersion"), profile.LanguageVersion) ||
             context.GetValueOrDefault("Nullable") != profile.Nullable ||
+            profile.AssemblyName != null && context.GetValueOrDefault("AssemblyName") != profile.AssemblyName ||
             !bool.TryParse(context.GetValueOrDefault("AllowUnsafeBlocks"), out bool unsafeEnabled) || unsafeEnabled != profile.AllowUnsafe ||
             !bool.TryParse(context.GetValueOrDefault("CheckForOverflowUnderflow"), out bool checkedEnabled) || checkedEnabled != profile.Checked ||
             Defines(context.GetValueOrDefault("Defines", "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) != Defines(profile.Defines!))

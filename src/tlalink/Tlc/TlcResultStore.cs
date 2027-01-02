@@ -18,7 +18,7 @@ public sealed record TlcStoredResult(int SchemaVersion, string Kind, string Key,
 public static class TlcResultStore
 {
     // Increment whenever the TLC invocation, outcome classification or recorded result fields change.
-    internal const int AdapterVersion = 1;
+    internal const int AdapterVersion = 2;
     public const int MaxFingerprint = 130;
     internal static readonly string[] Options = ["-tool"];
     private static readonly string[] StoredFiles = ["result.json", "tlc.log", "tlc.invocation.json"];
@@ -131,23 +131,16 @@ public static class TlcResultStore
         }
     }
 
-    // Scanners and indexers can briefly hold a freshly written file open, which makes the rename fail with
-    // access denied; retry before treating the entry as unstorable. A concurrent writer of the same key wins.
+    // Transient scanner locks are retried before treating the entry as unstorable. A concurrent writer of the
+    // same key wins.
     static bool MoveIntoPlace(string temporary, string final)
     {
-        for (int attempt = 1; ; attempt++)
+        try
         {
-            try
-            {
-                Directory.Move(temporary, final);
-                return true;
-            }
-            catch (IOException) when (Directory.Exists(final)) { return false; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 6)
-            {
-                Thread.Sleep(100 * attempt);
-            }
+            Files.MoveDirectory(temporary, final, attempts: 6);
+            return true;
         }
+        catch (IOException) when (Directory.Exists(final)) { return false; }
     }
 
     internal static void Copy(string entry, string destination)
